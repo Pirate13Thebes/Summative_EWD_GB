@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NYC Urban Mobility Intelligence Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/css/styles.css" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+</head>
+<body>
+  <!-- Animated NYC Background Slideshow -->
+  <div id="bgStage" class="bg-stage" aria-hidden="true">
+    <div id="bgLayerA" class="bg-slide"></div>
+    <div id="bgLayerB" class="bg-slide"></div>
+    <div class="bg-scrim"></div>
+  </div>
+
+  <!-- Top Loading Bar -->
+  <div id="loadingBar" class="loading-bar hidden"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">NYC</div>
+      <div>
+        <h1>Urban Mobility Intelligence</h1>
+        <p class="subtitle">New York City Taxi Trip Analytics, Congestion &amp; Spatial Flow Explorer</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <span id="dbStatusBadge" class="status-pill">Loading dataset...</span>
+      <select id="clarityMode" class="clarity-select" aria-label="Background and data clarity mode" title="Adjust background vs data contrast">
+        <option value="vivid" selected>View: Vivid NYC</option>
+        <option value="balanced">View: Balanced</option>
+        <option value="crisp">View: Crisp Data</option>
+      </select>
+      <button id="themeToggleBtn" class="btn btn-ghost" title="Switch between Dark and Light mode">☀ Light</button>
+      <button id="openEtlModalBtn" class="btn btn-secondary">Data Quality Report</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Quick Scenario Presets + Live Narrative Story Strip -->
+    <section class="hero-strip">
+      <div class="preset-bar">
+        <span class="preset-label">Explore Scenarios:</span>
+        <button class="chip-btn active" data-preset="all">Citywide Overview</button>
+        <button class="chip-btn" data-preset="rush_hour">Weekday Evening Rush</button>
+        <button class="chip-btn" data-preset="weekend_night">Weekend Nightlife</button>
+        <button class="chip-btn" data-preset="jfk">JFK Airport Transfers</button>
+        <button class="chip-btn" data-preset="midtown">Midtown Core</button>
+        <button class="chip-btn" data-preset="long_haul">Long-Haul (&gt;10 km)</button>
+      </div>
+      <div id="insightsStrip" class="insights-grid" aria-label="Dynamic Urban Mobility Insights">
+        <div class="insight-pill">Analyzing NYC urban mobility patterns...</div>
+      </div>
+    </section>
+
+    <!-- Interactive Filter Bar -->
+    <section class="panel filter-panel" aria-label="Filters">
+      <div class="filter-grid">
+        <div class="filter-field">
+          <label for="filterBorough">Borough</label>
+          <select id="filterBorough">
+            <option value="">All Boroughs</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterZone">Pickup Zone</label>
+          <select id="filterZone">
+            <option value="">All Zones</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterPeriod">Time of Day</label>
+          <select id="filterPeriod">
+            <option value="">All Periods</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterDayType">Day Type</label>
+          <select id="filterDayType">
+            <option value="">All Days</option>
+            <option value="weekday">Weekday (Mon–Fri)</option>
+            <option value="weekend">Weekend (Sat–Sun)</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterVendor">Vendor</label>
+          <select id="filterVendor">
+            <option value="">All Vendors</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterPassengers">Passengers</label>
+          <select id="filterPassengers">
+            <option value="">Any</option>
+            <option value="1">1 Passenger</option>
+            <option value="2">2 Passengers</option>
+            <option value="3">3 Passengers</option>
+            <option value="4">4 Passengers</option>
+            <option value="5">5 Passengers</option>
+            <option value="6">6 Passengers</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="filterMinDist">Min Dist (km)</label>
+          <input id="filterMinDist" type="number" min="0" step="0.5" placeholder="0" />
+        </div>
+        <div class="filter-field">
+          <label for="filterMaxDist">Max Dist (km)</label>
+          <input id="filterMaxDist" type="number" min="0" step="0.5" placeholder="50" />
+        </div>
+        <div class="filter-actions">
+          <button id="applyFiltersBtn" class="btn btn-primary">Apply</button>
+          <button id="resetFiltersBtn" class="btn btn-ghost">Reset</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- KPI Summary Row -->
+    <section class="kpi-grid" aria-label="Key Performance Indicators">
+      <article class="kpi-card kpi-amber">
+        <span class="kpi-label">Filtered Trips</span>
+        <strong id="kpiTrips" class="kpi-value">—</strong>
+        <span id="kpiPeakHour" class="kpi-sub">Peak Hour: —</span>
+      </article>
+      <article class="kpi-card kpi-blue">
+        <span class="kpi-label">Avg Speed</span>
+        <strong id="kpiSpeed" class="kpi-value">—</strong>
+        <span class="kpi-sub">Urban mobility velocity</span>
+      </article>
+      <article class="kpi-card kpi-purple">
+        <span class="kpi-label">Avg Duration</span>
+        <strong id="kpiDuration" class="kpi-value">—</strong>
+        <span class="kpi-sub">Door-to-door trip time</span>
+      </article>
+      <article class="kpi-card kpi-green">
+        <span class="kpi-label">Avg Distance</span>
+        <strong id="kpiDistance" class="kpi-value">—</strong>
+        <span id="kpiTotalDist" class="kpi-sub">Haversine great-circle</span>
+      </article>
+      <article class="kpi-card kpi-red">
+        <span class="kpi-label">Congestion Index</span>
+        <strong id="kpiCongestion" class="kpi-value">—</strong>
+        <span class="kpi-sub">Seconds per km (lower = faster)</span>
+      </article>
+      <article class="kpi-card kpi-amber">
+        <span class="kpi-label">Est. Avg Fare</span>
+        <strong id="kpiFare" class="kpi-value">—</strong>
+        <span class="kpi-sub">NYC TLC meter model</span>
+      </article>
+    </section>
+
+    <!-- Primary Visualizations: Hourly Pulse & Spatial Map -->
+    <section class="grid-2">
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>24-Hour Urban Mobility Pulse</h2>
+            <p class="panel-desc">Trip volume (bars) vs. average speed (line) across the day</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="hourlyChart"></canvas>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>NYC Spatial Demand &amp; Top Corridors</h2>
+            <p class="panel-desc">Click any zone hub to filter · dashed lines show top OD flows</p>
+          </div>
+          <div class="inline-controls">
+            <select id="mapColorMode" aria-label="Map coloring mode">
+              <option value="demand">Color: Demand</option>
+              <option value="congestion">Color: Congestion</option>
+            </select>
+          </div>
+        </div>
+        <div id="nycMap" class="map-wrap"></div>
+      </article>
+    </section>
+
+    <!-- NEW: 7x24 Congestion Heatmap & Interactive Route Trip/Fare Estimator -->
+    <section class="grid-asymmetric">
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Weekly Mobility Heatmap (Day × Hour)</h2>
+            <p class="panel-desc">Hover any cell for exact metrics · reveals weekday rush vs. weekend nightlife</p>
+          </div>
+          <div class="inline-controls">
+            <select id="heatmapMetric" aria-label="Heatmap metric">
+              <option value="avg_speed_kmh">Avg Speed (km/h)</option>
+              <option value="trip_count">Trip Volume</option>
+            </select>
+          </div>
+        </div>
+        <div id="heatmapContainer" class="heatmap-wrap"></div>
+      </article>
+
+      <article class="panel estimator-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Live Route &amp; Fare Estimator</h2>
+            <p class="panel-desc">Predict duration, speed &amp; fare from 1.44M historical NYC trips</p>
+          </div>
+        </div>
+        <div class="estimator-form">
+          <div class="filter-field">
+            <label for="estPickup">Origin Zone</label>
+            <select id="estPickup"></select>
+          </div>
+          <div class="filter-field">
+            <label for="estDropoff">Destination Zone</label>
+            <select id="estDropoff"></select>
+          </div>
+          <div class="estimator-row-2">
+            <div class="filter-field">
+              <label for="estHour">Departure Hour</label>
+              <select id="estHour"></select>
+            </div>
+            <div class="filter-field">
+              <label for="estDayType">Day Type</label>
+              <select id="estDayType">
+                <option value="weekday">Weekday</option>
+                <option value="weekend">Weekend</option>
+              </select>
+            </div>
+          </div>
+          <button id="runEstimateBtn" class="btn btn-primary" style="width:100%">Estimate Trip</button>
+        </div>
+        <div id="estimateResult" class="estimate-result">
+          <p class="muted">Select origin &amp; destination to run historical corridor prediction.</p>
+        </div>
+      </article>
+    </section>
+
+    <!-- Secondary Visualizations: Weekday vs Weekend & Passenger Breakdown -->
+    <section class="grid-2">
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Weekday vs. Weekend Speed Curves</h2>
+            <p class="panel-desc">Contrasting commuter congestion (Mon–Fri) against leisure travel (Sat–Sun)</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="comparisonChart"></canvas>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Passenger Occupancy &amp; Speed Profile</h2>
+            <p class="panel-desc">Distribution of trip speeds from gridlock (&lt;8 km/h) to express (&gt;40 km/h)</p>
+          </div>
+          <div class="inline-controls">
+            <select id="distChartMode" aria-label="Distribution chart mode">
+              <option value="speed">Speed Buckets</option>
+              <option value="passengers">Passenger Count</option>
+            </select>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="speedChart"></canvas>
+        </div>
+      </article>
+    </section>
+
+    <!-- Zone Demand Ranking & Custom Algorithm Panels -->
+    <section class="grid-2">
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Top-K Mobility Corridors</h2>
+            <p id="topRoutesAlgo" class="panel-desc">Custom Binary MinHeap Top-K</p>
+          </div>
+          <div class="inline-controls">
+            <select id="routeRankBy" aria-label="Rank corridors by">
+              <option value="trip_count">Busiest (Trips)</option>
+              <option value="avg_sec_per_km">Most Congested (s/km)</option>
+              <option value="avg_distance_km">Longest Distance (km)</option>
+              <option value="avg_fare_usd">Highest Est. Fare ($)</option>
+            </select>
+            <select id="routeTopK" aria-label="Top K count">
+              <option value="5">Top 5</option>
+              <option value="8" selected>Top 8</option>
+              <option value="12">Top 12</option>
+            </select>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Corridor (Origin → Dest)</th>
+                <th>Trips</th>
+                <th>Avg Speed</th>
+                <th>Friction</th>
+                <th>Est. Fare</th>
+              </tr>
+            </thead>
+            <tbody id="topRoutesBody"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Zone Demand Ranking</h2>
+            <p class="panel-desc">Ranked via custom Merge Sort (O(N log N))</p>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="zoneChart"></canvas>
+        </div>
+      </article>
+    </section>
+
+    <!-- Statistical Anomaly Detector Panel -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>Traffic Anomaly Detector</h2>
+          <p id="anomalyAlgo" class="panel-desc">Custom Merge Sort + Tukey IQR Fences + MinHeap Top-K</p>
+        </div>
+        <div class="inline-controls">
+          <select id="anomalyMetric" aria-label="Anomaly metric">
+            <option value="sec_per_km">Congestion (s/km)</option>
+            <option value="trip_duration_sec">Duration (sec)</option>
+            <option value="avg_speed_kmh">Speed (km/h)</option>
+          </select>
+        </div>
+      </div>
+      <div id="anomalyStatsBar" class="stats-strip"></div>
+      <div class="table-scroll">
+        <table class="data-table interactive-table">
+          <thead>
+            <tr>
+              <th>Trip ID</th>
+              <th>Route (Origin → Destination)</th>
+              <th>Time Period</th>
+              <th>Distance</th>
+              <th>Speed</th>
+              <th>Friction</th>
+              <th>Est. Fare</th>
+              <th>Type</th>
+            </tr>
+          </thead>
+          <tbody id="anomaliesBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Paginated & Sortable Trip Explorer -->
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <h2>Trip-Level Explorer</h2>
+          <p class="panel-desc">Click any column header to sort, or click a row for full trip details</p>
+        </div>
+        <div class="pagination-controls">
+          <button id="exportCsvBtn" class="btn btn-secondary">Export CSV</button>
+          <span id="pageInfo" class="muted">Page 1</span>
+          <button id="prevPageBtn" class="btn btn-ghost">Prev</button>
+          <button id="nextPageBtn" class="btn btn-ghost">Next</button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="data-table interactive-table">
+          <thead>
+            <tr>
+              <th>Trip ID</th>
+              <th data-sort="pickup_datetime" class="sortable">Pickup Time ↕</th>
+              <th>Origin → Destination</th>
+              <th data-sort="passenger_count" class="sortable">Pax ↕</th>
+              <th data-sort="distance_km" class="sortable">Distance ↕</th>
+              <th data-sort="trip_duration_sec" class="sortable">Duration ↕</th>
+              <th data-sort="avg_speed_kmh" class="sortable">Speed ↕</th>
+              <th data-sort="estimated_fare_usd" class="sortable">Est. Fare ↕</th>
+            </tr>
+          </thead>
+          <tbody id="tripsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- Trip Detail Modal -->
+  <div id="tripModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="tripModalTitle">Trip Detail</h3>
+        <button class="modal-close" data-close="tripModal">&times;</button>
+      </div>
+      <div id="tripModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ETL Data Quality Modal -->
+  <div id="etlModal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>ETL Data Cleaning &amp; Transparency Report</h3>
+        <button class="modal-close" data-close="etlModal">&times;</button>
+      </div>
+      <div id="etlModalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>
