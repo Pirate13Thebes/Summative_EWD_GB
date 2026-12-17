@@ -5,7 +5,14 @@ An enterprise-grade fullstack analytics application for exploring real-world New
 > **Team Participation Sheet:** https://docs.google.com/spreadsheets/d/138KSxhDBOfdUsDtEnVmgP-1y1huBMcxo-gCvxv6tzhI/edit?gid=0#gid=0
 
 ---
+### 3. Download the Dataset
 
+Download `train.zip` from the Kaggle competition page:
+https://www.kaggle.com/competitions/nyc-taxi-trip-duration/data
+(a free Kaggle account is required).
+
+---
+---
 ## System Architecture
 
 ```mermaid
@@ -104,6 +111,12 @@ python3 -m unittest discover -s tests -v
 4. **`pickup_zone_id` & `dropoff_zone_id`** — Nearest-centroid mapping to 14 canonical NYC mobility hubs (Midtown, Lower Manhattan, JFK, LaGuardia, Brooklyn, Queens, Bronx, Staten Island).
 5. **`time_slot_id` & `estimated_fare_usd`** — Normalized 168-slot weekly temporal key (Hour × Day-of-Week) plus NYC TLC yellow cab meter fare estimation (when raw `fare_amount` is absent from Kaggle `train.zip`).
 
+> **Why estimate fares?** The Kaggle `train.csv` has no fare column. To support the
+> route estimator and give a cost dimension to mobility analysis, `estimated_fare_usd`
+> is computed from the NYC TLC yellow cab meter rules (base fare + per-distance +
+> per-time charge, using `distance_km` and `trip_duration_sec`). It is an **estimate**
+> for comparison and trend analysis, not observed revenue, and is labelled as such in the UI.
+
 ---
 
 ## Custom Algorithms & Complexity (`backend/algorithms/custom_analytics.py`)
@@ -134,3 +147,62 @@ All implemented from scratch without `heapq`, `sorted()`, `.sort()`, `Counter`, 
 - `GET /api/trips/export` — Downloads up to 5,000 filtered trips as CSV
 - `GET /api/trips/<trip_id>` — Full single-trip detail view
 - `GET /api/etl-report` — Latest ETL run cleaning & exclusion transparency report
+
+### Pseudo-code
+
+**MinHeap Top-K** (keeps the K largest items using a min-heap of size K)
+```
+function top_k_by_key(items, k, key):
+    heap = empty MinHeap
+    for item in items:
+        if heap.size < k:
+            heap.push(item)                      # O(log K)
+        else if key(item) > key(heap.peek()):
+            heap.replace_root(item)              # O(log K): swap root, sift down
+    return heap contents sorted descending       # K is small
+```
+Why a heap: only K elements are ever stored, so space is O(K) and time is O(N log K), better than sorting all N routes.
+
+**Merge Sort** (stable, divide and conquer)
+```
+function merge_sort(arr, key):
+    if length(arr) <= 1: return arr
+    mid = length(arr) / 2
+    left  = merge_sort(arr[0:mid], key)
+    right = merge_sort(arr[mid:], key)
+    return merge(left, right, key)
+
+function merge(left, right, key):
+    result = []; i = 0; j = 0
+    while i < len(left) and j < len(right):
+        if key(left[i]) <= key(right[j]):        # <= keeps it stable
+            append left[i] to result; i++
+        else:
+            append right[j] to result; j++
+    append remaining items of left and right
+    return result
+```
+Recurrence: T(N) = 2T(N/2) + O(N), so O(N log N) time and O(N) extra space.
+
+**IQR Anomaly Detection** (Tukey fences)
+```
+function detect_iqr_anomalies(values, k):
+    sorted = merge_sort(values)
+    Q1 = value at 25th percentile of sorted
+    Q3 = value at 75th percentile of sorted
+    IQR = Q3 - Q1
+    lower = Q1 - 1.5 * IQR
+    upper = Q3 + 1.5 * IQR
+    outliers = [v for v in values if v < lower or v > upper]
+    return top_k_by_key(outliers, k, key = distance from nearest fence)
+```
+Total: O(N log N) for the sort, plus O(N) scan, plus O(M log K) for the heap over M outliers.
+
+## Spatial Clustering
+
+Pickup/dropoff coordinates are assigned to the nearest of 14 canonical NYC hubs by
+Haversine distance (nearest-centroid assignment, i.e. a fixed-centroid, 1-iteration
+k-means step). This groups millions of GPS points into interpretable mobility zones
+used for demand ranking, corridors, and the heatmap.
+
+
