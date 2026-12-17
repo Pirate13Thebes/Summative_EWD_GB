@@ -2,8 +2,7 @@
 
 An enterprise-grade fullstack analytics application for exploring real-world New York City taxi trip data (`train.zip` from the Kaggle NYC Taxi Trip Duration dataset). It cleans and enriches raw trip records, stores them in a normalized SQLite relational database, runs custom pure-Python algorithms (Binary Min-Heap Top-K & Merge Sort + Tukey IQR anomaly detection), and serves an interactive web dashboard.
 
-> **Video Walkthrough:** _[Add your 5-minute video walkthrough link here]_  
-> **Team Participation Sheet:** _[Add your team participation Google Sheet link here]_
+> **Team Participation Sheet:** https://docs.google.com/spreadsheets/d/138KSxhDBOfdUsDtEnVmgP-1y1huBMcxo-gCvxv6tzhI/edit?gid=0#gid=0
 
 ---
 
