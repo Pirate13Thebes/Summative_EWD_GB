@@ -12,7 +12,6 @@ https://www.kaggle.com/competitions/nyc-taxi-trip-duration/data
 (a free Kaggle account is required).
 
 ---
----
 ## System Architecture
 
 ```mermaid
